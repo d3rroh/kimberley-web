@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://kimberley.name.ng/sitemap.xml
+Sitemap: https://kimberleym.co.ke/sitemap.xml

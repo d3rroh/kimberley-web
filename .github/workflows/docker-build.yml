@@ -95,7 +95,7 @@ jobs:
         if: env.HAS_KUBECONFIG == 'true'
         run: |
           for i in 1 2 3 4 5; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' https://kimberley.name.ng/) && [ "$code" = 200 ] && exit 0
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://kimberleym.co.ke/) && [ "$code" = 200 ] && exit 0
             sleep 5
           done
           echo "Live site returned $code"; exit 1
