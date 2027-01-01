@@ -1,0 +1,32 @@
+# Least-privilege account for the GitHub deploy job. It can update this one
+# deployment and nothing else, so a leaked KUBECONFIG_B64 cannot take the cluster.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: github-deployer
+  namespace: kimberley-web
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: github-deployer
+  namespace: kimberley-web
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [kimberley-web]
+    verbs: [get, list, watch, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-deployer
+  namespace: kimberley-web
+subjects:
+  - kind: ServiceAccount
+    name: github-deployer
+    namespace: kimberley-web
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: github-deployer

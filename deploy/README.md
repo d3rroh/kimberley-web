@@ -19,6 +19,15 @@ The deploy step is skipped (with a notice) until `KUBECONFIG_B64` is set, so pus
 base64 -w0 <path-to-kubeconfig> | gh secret set KUBECONFIG_B64 -R d3rroh/kimberley-web
 ```
 
+Use a restricted kubeconfig, not the cluster admin one. `deployer-rbac.yaml` creates an account that can only update this deployment (adjust the names if yours differ):
+
+```sh
+kubectl apply -f deploy/deployer-rbac.yaml
+kubectl -n kimberley-web create token github-deployer --duration=8760h
+```
+
+Put that token in a copy of the kubeconfig in place of the admin `client-certificate-data` and `client-key-data`, then set the secret as above. Renew it before it expires.
+
 ### GitHub repository variables (optional)
 
 | Variable | Default |
