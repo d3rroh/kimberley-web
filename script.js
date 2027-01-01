@@ -26,25 +26,53 @@ const hamburger = qs('#hamburger');
 const mobileMenu = qs('#mobile-menu');
 
 // Active nav link on scroll
-const navSections = ['about', 'philosophy', 'experience', 'skills', 'education', 'contact']
+const navSections = ['about', 'experience', 'skills', 'philosophy', 'education', 'contact']
   .map(id => qs(`#${id}`))
   .filter(Boolean);
+let activeSection = null;
 function updateActiveNav() {
   let current = '';
   navSections.forEach(el => {
     if (el.getBoundingClientRect().top <= 100) current = el.id;
   });
+  if (current === activeSection) return;
+  activeSection = current;
   navLinks.forEach(link => {
-    link.classList.toggle('active', link.dataset.section === current);
+    const active = link.dataset.section === current;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'true');
+    else link.removeAttribute('aria-current');
   });
+  moveIndicator();
 }
+
+// Slide the highlight to the active link
+const navList = qs('.nav-links');
+function moveIndicator() {
+  const active = qs('.nav-link.active', navList);
+  navList.style.setProperty('--on', active ? 1 : 0);
+  if (!active) return;
+  navList.style.setProperty('--x', `${active.offsetLeft}px`);
+  navList.style.setProperty('--w', `${active.offsetWidth}px`);
+}
+window.addEventListener('resize', moveIndicator, { passive: true });
+document.fonts.ready.then(moveIndicator);
 
 // ===================== SCROLL-BASED PARALLAX (subtle) =====================
 const heroContent = qs('.hero-content');
 function updateParallax(y) {
-  if (!heroContent || prefersReducedMotion || y > 800) return;
+  // Only when the hero fits one screen: on phones the roadmap sits below the text
+  if (!heroContent || prefersReducedMotion || y > 800 || window.innerWidth <= 1180) return;
   heroContent.style.transform = `translateY(${y * 0.15}px)`;
   heroContent.style.opacity = Math.max(0, 1 - y / 600);
+}
+
+// ===================== TIMELINE: line fills as the reader moves down =====================
+const timeline = qs('.timeline');
+function updateTimeline() {
+  const { top, height } = timeline.getBoundingClientRect();
+  const read = (window.innerHeight * 0.6 - top) / height;
+  timeline.style.setProperty('--read', Math.min(1, Math.max(0, read)).toFixed(3));
 }
 
 // Single scroll listener, batched to one update per animation frame
@@ -55,6 +83,7 @@ function onScrollFrame() {
   navbar.classList.toggle('scrolled', y > 30);
   updateActiveNav();
   updateParallax(y);
+  updateTimeline();
   scrollTicking = false;
 }
 window.addEventListener('scroll', () => {
@@ -63,21 +92,47 @@ window.addEventListener('scroll', () => {
   requestAnimationFrame(onScrollFrame);
 }, { passive: true });
 
-// Mobile menu toggle
-hamburger.addEventListener('click', () => {
-  const isOpen = hamburger.classList.toggle('open');
-  hamburger.setAttribute('aria-expanded', isOpen);
-  mobileMenu.classList.toggle('open', isOpen);
-  mobileMenu.setAttribute('aria-hidden', !isOpen);
+// Hover glow: glides between links for the mouse and for keyboard focus
+const navHover = qs('.nav-hover');
+function showHover(link) {
+  if (!link) return;
+  const wasHidden = navList.style.getPropertyValue('--hon') !== '1';
+  navHover.classList.toggle('jump', wasHidden);
+  navList.style.setProperty('--hx', `${link.offsetLeft}px`);
+  navList.style.setProperty('--hw', `${link.offsetWidth}px`);
+  navList.style.setProperty('--hs', 1);
+  navList.style.setProperty('--hon', 1);
+}
+function hideHover() { navList.style.setProperty('--hon', 0); }
+navList.addEventListener('pointerover', e => {
+  if (e.pointerType === 'mouse') showHover(e.target.closest('.nav-link'));
 });
+navList.addEventListener('pointerleave', hideHover);
+navList.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) showHover(e.target); });
+navList.addEventListener('focusout', hideHover);
 
-qsa('.mobile-nav-link').forEach(link => {
-  link.addEventListener('click', () => {
-    hamburger.classList.remove('open');
-    hamburger.setAttribute('aria-expanded', false);
-    mobileMenu.classList.remove('open');
-    mobileMenu.setAttribute('aria-hidden', true);
-  });
+// Light that follows the pointer along the bar
+const navBar = qs('.nav-container');
+navBar.addEventListener('pointermove', e => {
+  const r = navBar.getBoundingClientRect();
+  navBar.style.setProperty('--px', `${e.clientX - r.left}px`);
+  navBar.style.setProperty('--py', `${e.clientY - r.top}px`);
+}, { passive: true });
+
+// Mobile menu
+function setMenu(open) {
+  hamburger.classList.toggle('open', open);
+  hamburger.setAttribute('aria-expanded', open);
+  mobileMenu.classList.toggle('open', open);
+  navbar.classList.toggle('menu-open', open);
+}
+hamburger.addEventListener('click', () => setMenu(!mobileMenu.classList.contains('open')));
+mobileMenu.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+document.addEventListener('click', e => { if (!navbar.contains(e.target)) setMenu(false); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !mobileMenu.classList.contains('open')) return;
+  setMenu(false);
+  hamburger.focus();
 });
 
 // ===================== SMOOTH SCROLL =====================
@@ -92,10 +147,9 @@ qsa('a[href^="#"]').forEach(link => {
 
 // ===================== TYPING ANIMATION =====================
 const phrases = [
-  'Growth, Governance, and Grit.',
-  'Innovation & Reliability.',
-  'Digital Transformation.',
-  'Enterprise Excellence.',
+  'banking technology projects.',
+  'UAT and go-live plans.',
+  'schedules and risk registers.',
 ];
 let phraseIndex = 0;
 let charIndex = 0;
@@ -130,9 +184,8 @@ function typeLoop() {
 }
 typeLoop();
 
-// ===================== NETWORK CANVAS (Site-wide) =====================
-// Reusable network-nodes animation. Applied to the hero and every section
-// so the effect persists throughout the whole site.
+// ===================== NETWORK CANVAS =====================
+// Network-nodes animation, one fixed canvas behind the whole page.
 
 // One shared pointer position for every canvas
 const netMouse = { x: -9999, y: -9999 };
@@ -194,8 +247,12 @@ function initNetworkCanvas(canvas) {
 
   resize();
   createNodes();
-  // Recreate nodes on resize so they stay within the new bounds
+  // Recreate nodes when the width changes. Phones fire resize whenever the
+  // address bar hides, which must not restart the animation.
+  let lastWidth = window.innerWidth;
   window.addEventListener('resize', debounce(() => {
+    if (window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
     resize();
     createNodes();
     if (!rafId) draw();
@@ -280,9 +337,12 @@ function initNetworkCanvas(canvas) {
 
   // Only animate while the canvas is near the viewport. The rafId guard
   // ensures there is never more than one loop running per canvas.
+  // Phones draw every other frame to save battery.
+  const SKIP = window.innerWidth < 768 ? 2 : 1;
+  let frame = 0;
   function loop() {
     if (!visible) { rafId = null; return; }
-    draw();
+    if (frame++ % SKIP === 0) draw();
     rafId = requestAnimationFrame(loop);
   }
 
@@ -292,30 +352,14 @@ function initNetworkCanvas(canvas) {
   }, { rootMargin: '100px' }).observe(canvas);
 }
 
-// ===================== HERO CANVAS (Network Nodes) =====================
+// ===================== PAGE CANVAS (Network Nodes) =====================
 (function initHeroCanvas() {
-  const canvas = qs('#hero-canvas');
+  const canvas = qs('#net-canvas');
   if (!canvas) return;
   initNetworkCanvas(canvas);
 })();
 
-// ===================== SECTIONS CANVAS =====================
-// Inject the network animation into every section so it runs site-wide.
-(function initSectionCanvases() {
-  const sections = qsa('.section');
-  sections.forEach(sec => {
-    // Hero already has its own canvas
-    if (sec.querySelector('#hero-canvas')) return;
-    if (sec.querySelector('.section-net')) return;
-    const canvas = document.createElement('canvas');
-    canvas.className = 'section-net';
-    canvas.setAttribute('aria-hidden', 'true');
-    sec.insertBefore(canvas, sec.firstChild);
-    initNetworkCanvas(canvas);
-  });
-})();
-
-// ===================== FLOATING PARTICLES (Site-wide) =====================
+// ===================== FLOATING PARTICLES (whole page) =====================
 function createParticlesIn(container, count) {
   const colors = ['#22d3ee', '#3b82f6', '#a855f7', '#34d399'];
   for (let i = 0; i < count; i++) {
@@ -332,26 +376,8 @@ function createParticlesIn(container, count) {
 
 (function createParticles() {
   if (prefersReducedMotion) return;
-  const heroContainer = qs('#hero-particles');
-  if (heroContainer) {
-    createParticlesIn(heroContainer, 25);
-    return;
-  }
-  // Fallback: if hero particles container is missing, still add to sections
-  qsa('.section').forEach(sec => createParticlesIn(sec, 12));
-})();
-
-// Spread floating particles across every section alongside the network canvas
-(function createSectionParticles() {
-  if (prefersReducedMotion || !qs('#hero-particles')) return;
-  qsa('.section').forEach(sec => {
-    if (sec.querySelector('.section-particles')) return;
-    const layer = document.createElement('div');
-    layer.className = 'section-particles';
-    layer.setAttribute('aria-hidden', 'true');
-    sec.insertBefore(layer, sec.firstChild);
-    createParticlesIn(layer, 12);
-  });
+  const heroContainer = qs('#particles');
+  if (heroContainer) createParticlesIn(heroContainer, 25);
 })();
 
 // ===================== FOOTER CANVAS (Grid) =====================
@@ -419,8 +445,6 @@ function setupRevealDelays() {
     '.certs-grid .cert-card',
     '.impact-grid .impact-card',
     '.languages-grid .language-card',
-    '.rings-row .ring-item',
-    '.timeline-item',
     '.skills-grid .skills-category',
     '.about-highlights .highlight-item',
   ];
@@ -433,92 +457,6 @@ function setupRevealDelays() {
 setupRevealDelays();
 
 qsa('.reveal').forEach(el => revealObserver.observe(el));
-
-// ===================== SKILL BARS ANIMATION =====================
-const skillBarObserver = new IntersectionObserver((entries) => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      const fills = qsa('.skill-fill', entry.target);
-      fills.forEach(fill => {
-        const w = fill.dataset.width;
-        fill.style.setProperty('--target-width', `${w}%`);
-        setTimeout(() => {
-          fill.style.width = `${w}%`;
-          fill.style.boxShadow = `0 0 10px var(--accent)`;
-        }, 100);
-      });
-      // Also trigger lang bars if present
-      const langFills = qsa('.lang-fill', entry.target);
-      langFills.forEach(fill => {
-        setTimeout(() => { fill.style.width = `${fill.dataset.width}%`; }, 100);
-      });
-      skillBarObserver.unobserve(entry.target);
-    }
-  });
-}, { threshold: 0.3 });
-
-qsa('.skills-category, .language-card').forEach(el => skillBarObserver.observe(el));
-
-// ===================== RING ANIMATIONS =====================
-const ringObserver = new IntersectionObserver((entries) => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      const fills = qsa('.ring-fill', entry.target);
-      fills.forEach(fill => {
-        const pct = parseInt(fill.dataset.pct);
-        const circumference = 264; // 2πr where r=42
-        const offset = circumference - (pct / 100) * circumference;
-        setTimeout(() => { fill.style.strokeDashoffset = offset; }, 200);
-      });
-      ringObserver.unobserve(entry.target);
-    }
-  });
-}, { threshold: 0.4 });
-
-qsa('.rings-row').forEach(el => ringObserver.observe(el));
-
-// Impact rings
-const impactRingObserver = new IntersectionObserver((entries) => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      const fills = qsa('.impact-ring-fill', entry.target);
-      fills.forEach(fill => {
-        const offset = parseInt(fill.dataset.offset);
-        const targetOffset = offset * 3.14; // approximate stroke-dashoffset
-        setTimeout(() => { fill.style.strokeDashoffset = targetOffset; }, 300);
-      });
-      impactRingObserver.unobserve(entry.target);
-    }
-  });
-}, { threshold: 0.3 });
-
-qsa('.impact-section').forEach(el => impactRingObserver.observe(el));
-
-// ===================== STAT COUNTER ANIMATION =====================
-const statObserver = new IntersectionObserver((entries) => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      qsa('.stat-number', entry.target).forEach(el => {
-        const target = parseInt(el.dataset.target);
-        let current = 0;
-        const step = target / 30;
-        const timer = setInterval(() => {
-          current += step;
-          if (current >= target) {
-            el.textContent = target;
-            clearInterval(timer);
-          } else {
-            el.textContent = Math.floor(current);
-          }
-        }, 40);
-      });
-      statObserver.unobserve(entry.target);
-    }
-  });
-}, { threshold: 0.5 });
-
-const heroStats = qs('.hero-stats');
-if (heroStats) statObserver.observe(heroStats);
 
 // ===================== CONTACT FORM =====================
 // There is no backend, so the form composes an email in the visitor's mail
@@ -558,12 +496,6 @@ document.addEventListener('click', (e) => {
   setTimeout(() => ripple.remove(), 700);
 });
 
-// ===================== SECTION ENTRY ANIMATIONS =====================
-// Stagger timeline items
-qsa('.timeline-item').forEach((item, i) => {
-  item.style.transitionDelay = `${i * 80}ms`;
-});
-
 // ===================== HOVER GLOW on CARDS =====================
 qsa('.timeline-card, .edu-card, .cert-card, .impact-card').forEach(card => {
   card.addEventListener('mousemove', (e) => {
@@ -575,19 +507,11 @@ qsa('.timeline-card, .edu-card, .cert-card, .impact-card').forEach(card => {
   });
 });
 
-// ===================== DOWNLOAD CV =====================
-const downloadCvBtn = qs('#download-cv-btn');
-if (downloadCvBtn) {
-  downloadCvBtn.addEventListener('click', (e) => {
-    e.preventDefault();
-    // Show a feedback message until the final CV is published
-    const original = downloadCvBtn.innerHTML;
-    downloadCvBtn.innerHTML = '<i class="ph ph-check"></i> CV Coming Soon!';
-    setTimeout(() => { downloadCvBtn.innerHTML = original; }, 2500);
-  });
-}
+// ===================== FOOTER YEAR =====================
+qs('#year').textContent = new Date().getFullYear();
 
 // ===================== INIT =====================
 // The script is loaded with `defer`, so the DOM is already parsed here.
 updateProgress();
+updateTimeline();
 updateActiveNav();
